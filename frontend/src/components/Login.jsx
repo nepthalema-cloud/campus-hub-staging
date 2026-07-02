@@ -33,7 +33,7 @@ function Login() {
         throw profileError;
       }
     } catch (error) {
-      setError(error.response?.data?.message || "Unable to login. Please try again.");
+      setError(error.response?.data?.message || error.response?.data?.error || "Unable to login. Please try again.");
     } finally {
       setLoading(false);
     }

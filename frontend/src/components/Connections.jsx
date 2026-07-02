@@ -91,7 +91,7 @@ function Connections() {
 
       await loadConnections();
     } catch (error) {
-      setMessage(error.response?.data?.message || "Unable to complete action.");
+      setMessage(error.response?.data?.message || error.response?.data?.error || "Unable to complete action.");
     }
   };
 

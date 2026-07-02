@@ -96,7 +96,7 @@ function StudentDirectory() {
       );
       await loadDirectory();
     } catch (error) {
-      setMessage(error.response?.data?.message || "Unable to send connection request.");
+      setMessage(error.response?.data?.message || error.response?.data?.error || "Unable to send connection request.");
     }
   };
 
@@ -112,7 +112,7 @@ function StudentDirectory() {
       });
       await loadDirectory();
     } catch (error) {
-      setMessage(error.response?.data?.message || "Unable to cancel request.");
+      setMessage(error.response?.data?.message || error.response?.data?.error || "Unable to cancel request.");
     }
   };
 

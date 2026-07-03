@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import axios from "axios";
 import Notification from "./Notification";
@@ -28,6 +28,11 @@ function Messages() {
   const [editDraft, setEditDraft] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
+
+  useEffect(() => {
+    sendingRef.current = sending;
+  }, [sending]);
   const [shouldAutoScroll, setShouldAutoScroll] = useState(false);
   const [notification, setNotification] = useState(null);
   const [hasConnection, setHasConnection] = useState(true);
@@ -44,6 +49,7 @@ function Messages() {
   const editingMessageIdRef = useRef(null);
   const recipientProfileImageRef = useRef(null);
   const pollCycleRef = useRef(0);
+  const requestCounter = useRef(0);
 
   const getCsrfToken = async () => {
     const response = await axios.get("/api/csrf/", { withCredentials: true });
@@ -110,7 +116,6 @@ function Messages() {
   useEffect(() => {
     isInitialLoadRef.current = true;
     recipientRef.current = `User ${userId}`;
-    console.log('[setMessages] userId change - clearing messages');
     setMessages([]);
     setRecipientProfileImage(null);
     setLoading(true);
@@ -145,9 +150,12 @@ function Messages() {
     };
 
     const fetchMessages = async () => {
-      if (!userId || editingMessageIdRef.current !== null) {
+      if (!userId || editingMessageIdRef.current !== null || sendingRef.current) {
         return;
       }
+
+      const requestId = ++requestCounter.current;
+      console.log("FETCH START", requestId);
 
       try {
         const isInitialLoad = isInitialLoadRef.current;
@@ -159,6 +167,12 @@ function Messages() {
           ? `/api/messages/${userId}/?after=${latestId}`
           : `/api/messages/${userId}/`;
 
+        console.log("FETCH DETAILS", requestId, {
+          request_type: shouldFetchFull ? "full" : "incremental",
+          url: url,
+          latestMessageId: latestMessageIdRef.current
+        });
+
         const response = await axios.get(url, {
           withCredentials: true,
         });
@@ -169,7 +183,13 @@ function Messages() {
         setHasConnection(connectionStatus);
 
         if (isInitialLoad || shouldFetchFull) {
-          console.log('[setMessages] full fetch - before:', previousMessagesRef.current.length, 'after:', newMessages.length, 'last 5 IDs:', newMessages.slice(-5).map(m => m.id));
+          console.log("FULL FETCH", {
+            stateIds: previousMessagesRef.current.map(m => m.id),
+            fetchedIds: newMessages.map(m => m.id),
+            latestMessageId: latestMessageIdRef.current,
+            missingLatest: !newMessages.some(m => m.id === latestMessageIdRef.current),
+            requestId: requestId
+          });
           setMessages(newMessages);
           previousMessagesRef.current = newMessages;
           previousMessageCountRef.current = newMessages.length;
@@ -238,13 +258,16 @@ function Messages() {
 
           previousMessagesRef.current = mergedMessages;
           previousMessageCountRef.current = mergedMessages.length;
-          console.log('[setMessages] incremental fetch - before:', previousMessageCountRef.current, 'after:', mergedMessages.length, 'last 5 IDs:', mergedMessages.slice(-5).map(m => m.id));
+          console.log("FETCH INCREMENTAL SETMESSAGES", requestId, {
+            message_ids: mergedMessages.map(m => m.id)
+          });
           setMessages(mergedMessages);
           latestMessageIdRef.current = mergedMessages[mergedMessages.length - 1].id;
         }
 
         window.dispatchEvent(new CustomEvent('unreadCountUpdated'));
       } catch (err) {
+        console.log("FETCH ERROR", requestId, err.message);
         if (isInitialLoadRef.current) {
           setError(
             err.response?.data?.error ||
@@ -255,20 +278,40 @@ function Messages() {
           isInitialLoadRef.current = false;
         }
       }
+      console.log("FETCH END", requestId);
     };
+
+    let cancelled = false;
+
+    async function poll() {
+      if (cancelled) return;
+      await fetchMessages();
+      if (!cancelled) {
+        setTimeout(poll, 3000);
+      }
+    }
 
     fetchRecipientInfo();
     fetchMessages();
-    const poll = setInterval(fetchMessages, 3000);
-    return () => clearInterval(poll);
+    poll();
+
+    return () => {
+      cancelled = true;
+    };
   }, [userId]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (shouldAutoScroll) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       setShouldAutoScroll(false);
     }
   }, [shouldAutoScroll]);
+
+  useEffect(() => {
+    if (!loading && messages.length > 0) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+    }
+  }, [loading, messages.length]);
 
   useEffect(() => {
     const container = scrollContainerRef.current;
@@ -302,11 +345,11 @@ function Messages() {
 
       setMessages((prev) => {
         const newMessages = [...prev, response.data];
-        console.log('[setMessages] send message - before:', prev.length, 'after:', newMessages.length, 'last 5 IDs:', newMessages.slice(-5).map(m => m.id));
         previousMessagesRef.current = newMessages;
         previousMessageCountRef.current = newMessages.length;
         return newMessages;
       });
+      latestMessageIdRef.current = response.data.id;
       setShouldAutoScroll(true);
       setDraft("");
     } catch (err) {

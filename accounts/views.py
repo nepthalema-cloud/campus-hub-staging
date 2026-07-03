@@ -413,6 +413,7 @@ def message_conversation(request, user_id):
 
     # Support incremental sync with 'after' parameter
     after_id = request.GET.get("after")
+    is_incremental = bool(after_id)
 
     # Always return existing messages, regardless of connection status
     messages = Message.objects.filter(
@@ -437,6 +438,14 @@ def message_conversation(request, user_id):
 
     # Check if connection is still active for sending messages
     has_connection = _has_connected_connection(request.user, target_user)
+
+    print(
+        f"{timezone.now().isoformat()} GET MESSAGE IDS",
+        {
+            "request_type": "incremental" if is_incremental else "full",
+            "ids": list(messages.values_list("id", flat=True))
+        }
+    )
 
     return Response({
         "messages": serializer.data,
@@ -467,6 +476,13 @@ def send_message(request, user_id):
         sender=request.user,
         receiver=target_user,
         content=content,
+    )
+    print(
+        f"{timezone.now().isoformat()} POST SEND MESSAGE",
+        {
+            "id": message.id,
+            "created_at": message.created_at,
+        }
     )
     serializer = MessageSerializer(message)
     return Response(serializer.data)

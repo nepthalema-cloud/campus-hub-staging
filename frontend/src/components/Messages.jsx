@@ -13,6 +13,18 @@ function Messages() {
   const [recipientProfileImage, setRecipientProfileImage] = useState(null);
   const [currentUser, setCurrentUser] = useState(null);
   const [editingMessageId, setEditingMessageId] = useState(null);
+
+  useEffect(() => {
+    currentUserRef.current = currentUser;
+  }, [currentUser]);
+
+  useEffect(() => {
+    editingMessageIdRef.current = editingMessageId;
+  }, [editingMessageId]);
+
+  useEffect(() => {
+    recipientProfileImageRef.current = recipientProfileImage;
+  }, [recipientProfileImage]);
   const [editDraft, setEditDraft] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [sending, setSending] = useState(false);
@@ -28,6 +40,9 @@ function Messages() {
   const lastNotifiedMessageIdRef = useRef(null);
   const latestMessageIdRef = useRef(null);
   const isNearBottomRef = useRef(true);
+  const currentUserRef = useRef(null);
+  const editingMessageIdRef = useRef(null);
+  const recipientProfileImageRef = useRef(null);
   const pollCycleRef = useRef(0);
 
   const getCsrfToken = async () => {
@@ -95,6 +110,7 @@ function Messages() {
   useEffect(() => {
     isInitialLoadRef.current = true;
     recipientRef.current = `User ${userId}`;
+    console.log('[setMessages] userId change - clearing messages');
     setMessages([]);
     setRecipientProfileImage(null);
     setLoading(true);
@@ -129,7 +145,7 @@ function Messages() {
     };
 
     const fetchMessages = async () => {
-      if (!userId || editingMessageId !== null) {
+      if (!userId || editingMessageIdRef.current !== null) {
         return;
       }
 
@@ -153,6 +169,7 @@ function Messages() {
         setHasConnection(connectionStatus);
 
         if (isInitialLoad || shouldFetchFull) {
+          console.log('[setMessages] full fetch - before:', previousMessagesRef.current.length, 'after:', newMessages.length, 'last 5 IDs:', newMessages.slice(-5).map(m => m.id));
           setMessages(newMessages);
           previousMessagesRef.current = newMessages;
           previousMessageCountRef.current = newMessages.length;
@@ -173,7 +190,7 @@ function Messages() {
             const resolvedRecipient = fullName || `User ${userId}`;
             setRecipient(resolvedRecipient);
             recipientRef.current = resolvedRecipient;
-            if (profileImage && !recipientProfileImage) {
+            if (profileImage && !recipientProfileImageRef.current) {
               const imageUrl = profileImage.startsWith("http")
                 ? profileImage
                 : profileImage.startsWith("/media/")
@@ -194,7 +211,7 @@ function Messages() {
               mergedMessages[existingIndex] = newMsg;
             } else {
               mergedMessages.push(newMsg);
-              if (newMsg.sender_id !== currentUser?.id) {
+              if (newMsg.sender_id !== currentUserRef.current?.id) {
                 hasNewIncoming = true;
               }
             }
@@ -221,6 +238,7 @@ function Messages() {
 
           previousMessagesRef.current = mergedMessages;
           previousMessageCountRef.current = mergedMessages.length;
+          console.log('[setMessages] incremental fetch - before:', previousMessageCountRef.current, 'after:', mergedMessages.length, 'last 5 IDs:', mergedMessages.slice(-5).map(m => m.id));
           setMessages(mergedMessages);
           latestMessageIdRef.current = mergedMessages[mergedMessages.length - 1].id;
         }
@@ -284,6 +302,7 @@ function Messages() {
 
       setMessages((prev) => {
         const newMessages = [...prev, response.data];
+        console.log('[setMessages] send message - before:', prev.length, 'after:', newMessages.length, 'last 5 IDs:', newMessages.slice(-5).map(m => m.id));
         previousMessagesRef.current = newMessages;
         previousMessageCountRef.current = newMessages.length;
         return newMessages;
@@ -314,6 +333,7 @@ function Messages() {
       });
       setMessages((prev) => {
         const newMessages = prev.filter((message) => message.id !== messageId);
+        console.log('[setMessages] delete message - before:', prev.length, 'after:', newMessages.length, 'last 5 IDs:', newMessages.slice(-5).map(m => m.id));
         previousMessagesRef.current = newMessages;
         previousMessageCountRef.current = newMessages.length;
         return newMessages;
@@ -360,6 +380,7 @@ function Messages() {
         const newMessages = prev.map((message) =>
           message.id === messageId ? response.data : message
         );
+        console.log('[setMessages] edit message - before:', prev.length, 'after:', newMessages.length, 'last 5 IDs:', newMessages.slice(-5).map(m => m.id));
         previousMessagesRef.current = newMessages;
         return newMessages;
       });
